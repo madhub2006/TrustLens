@@ -1,0 +1,29 @@
+# Multi-stage build for Next.js web application
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+COPY package.json pnpm-workspace.yaml .npmrc* ./
+RUN corepack enable && corepack prepare pnpm@9.1.0 --activate
+RUN pnpm install --frozen-lockfile
+
+COPY . .
+RUN pnpm build --filter=web
+
+FROM node:20-alpine
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY --from=builder /app/apps/web/.next ./.next
+COPY --from=builder /app/apps/web/public ./public
+COPY --from=builder /app/apps/web/package.json ./
+
+RUN corepack enable && corepack prepare pnpm@9.1.0 --activate
+RUN pnpm install --prod --no-frozen-lockfile
+
+EXPOSE 3000
+
+CMD ["npm", "start"]
